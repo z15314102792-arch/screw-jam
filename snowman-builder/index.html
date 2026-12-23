@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<title>堆雪人 snowman-builder v14</title>
+<title>堆雪人 snowman-builder v16</title>
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}html,body{margin:0;height:100%;overflow:hidden;font-family:"Hiragino Maru Gothic ProN","Yu Gothic UI","PingFang SC","Microsoft YaHei",system-ui,sans-serif;color:#17365d;background:#dceefb}
 #app{position:fixed;inset:0}canvas{display:block;touch-action:none}body{touch-action:none;overscroll-behavior:none}
@@ -56,7 +56,7 @@ textarea{width:100%;height:220px;border:2px solid #d7e9f5;border-radius:14px;pad
   <button class="bigbtn" id="finishRollBtn"></button>
 </div>
 <div id="joy"><div id="joyKnob"></div></div>
-<div class="pill" style="position:absolute;right:10px;bottom:calc(8px + env(safe-area-inset-bottom));z-index:4;font-size:11px;padding:4px 10px;opacity:.75">堆雪人 v14</div>
+<div style="position:absolute;left:50%;transform:translateX(-50%);top:calc(66px + env(safe-area-inset-top));z-index:6;background:linear-gradient(180deg,#ffb35c,#f59a23);color:#fff;font-weight:900;font-size:19px;letter-spacing:.08em;border-radius:999px;padding:7px 22px;box-shadow:0 4px 14px rgba(200,120,20,.45);border:2px solid #fff">⛄ 堆雪人 v16</div>
 <div id="decorUI">
   <div id="decorTools">
     <div class="toolrow"><button class="roundbtn" id="undoBtn">↩</button><button class="roundbtn" id="redoBtn">↪</button><button class="roundbtn" id="delBtn">🗑</button><button class="roundbtn" id="camBtn">📷</button></div>
@@ -3930,7 +3930,7 @@ function buildWorld(){if(worldBuilt)return;worldBuilt=true;
 let phase="roll",layer=1,dirt=0,rockHits=0,balanceOffset=0,headRatio=0,stacked=false;
 let ball,ballR=.25,body=null,bodyR=0,head=null,headR=0,mascot,moveDir=new THREE.Vector3(0,0,-1),vel=new THREE.Vector3();
 const layers=[]; /* stacked balls bottom->top {mesh,r} */
-let camTarget=new THREE.Vector3(),camPos=new THREE.Vector3(0,13,15),stackAnim=null,saidGrow=false;
+let camTarget=new THREE.Vector3(),camPos=new THREE.Vector3(0,13,15),camSmooth=new THREE.Vector3(0,0,4),camH=12.5,camD=10.5,stackAnim=null,saidGrow=false;
 const keys={};let dragVec=null;
 function makeSnowball(r){const geo=new THREE.SphereGeometry(1,26,20),p=geo.attributes.position,v=new THREE.Vector3();
  for(let i=0;i<p.count;i++){v.fromBufferAttribute(p,i);const n=1+Math.sin(v.x*12.9)*Math.cos(v.y*9.7)*.012+Math.sin(v.z*15.3)*.01;
@@ -3959,7 +3959,7 @@ function updateRoll(dt){
  if(stacked){ // locked on top: no movement input, no gravity, stays put
    const top=layers[layers.length-1];
    camTarget.copy(top.mesh.position);
-   camPos.lerp(top.mesh.position.clone().add(new THREE.Vector3(0,12.5+top.r*5,10.5+top.r*4)),Math.min(1,dt*3.2));
+   camPos.lerp(top.mesh.position.clone().add(new THREE.Vector3(0,camH,camD)),Math.min(1,dt*3));
    camera.position.copy(camPos);camera.lookAt(camTarget.x,0,camTarget.z-1.5);return}
  const input=new THREE.Vector3();
  if(keys.w||keys.arrowup)input.z-=1;if(keys.s||keys.arrowdown)input.z+=1;
@@ -3996,9 +3996,12 @@ function updateRoll(dt){
  const back=ball.position.clone().addScaledVector(moveDir,-(ballR+.78));
  mascot.position.lerp(new THREE.Vector3(back.x,Math.abs(Math.sin(performance.now()*.012))*.05,back.z),Math.min(1,dt*8));
  mascot.lookAt(ball.position.x,0,ball.position.z);mascot.scale.setScalar(Math.min(2.6,1+Math.max(0,ballR-.4)*.45));
- camTarget.copy(ball.position);
- const desired=ball.position.clone().add(new THREE.Vector3(0,12.5+ballR*5,10.5+ballR*4));
- camPos.lerp(desired,Math.min(1,dt*3.2));camera.position.copy(camPos);camera.lookAt(camTarget.x,0,camTarget.z-1.5);
+ // stable camera: smoothed target + slowly-varying height, no bobbing/drift
+ camSmooth.lerp(ball.position,Math.min(1,dt*4.5));
+ camH+=(12.5+Math.min(ballR,3)*3.2-camH)*Math.min(1,dt*1.1);
+ camD+=(10.5+Math.min(ballR,3)*2.6-camD)*Math.min(1,dt*1.1);
+ camPos.lerp(new THREE.Vector3(camSmooth.x,camH,camSmooth.z+camD),Math.min(1,dt*5));
+ camera.position.copy(camPos);camera.lookAt(camSmooth.x,0,camSmooth.z-1.5);
 }
 function stackHead(){stacked=true;head=ball;headR=ballR;headRatio=headR/Math.max(bodyR,.01);
  const top=layers[layers.length-1];
@@ -4202,7 +4205,7 @@ $("copyManifestBtn").onclick=async()=>{try{await navigator.clipboard.writeText($
 $("applyManifestBtn").onclick=()=>{try{const v=JSON.parse($("manifestBox").value);
   localStorage.setItem("snowmanManifest",JSON.stringify(v));location.reload()}catch(e){alert("JSON error")}};
 $("downloadBtn").onclick=()=>{const blob=new Blob(["<!DOCTYPE html>\n"+document.documentElement.outerHTML],{type:"text/html"});
- const a=document.createElement("a");a.download="snowman-builder_v14.html";a.href=URL.createObjectURL(blob);a.click();
+ const a=document.createElement("a");a.download="snowman-builder_v16.html";a.href=URL.createObjectURL(blob);a.click();
  setTimeout(()=>URL.revokeObjectURL(a.href),4000)};
 /* ===== decor orbit camera: drag rotate, wheel/pinch zoom ===== */
 let camYaw=0,camPitch=.3,camDist=8,camFocus=new THREE.Vector3();
