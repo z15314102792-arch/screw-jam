@@ -1,10 +1,10 @@
 <!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<title>堆雪人 snowman-builder v13</title>
+<title>堆雪人 snowman-builder v14</title>
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}html,body{margin:0;height:100%;overflow:hidden;font-family:"Hiragino Maru Gothic ProN","Yu Gothic UI","PingFang SC","Microsoft YaHei",system-ui,sans-serif;color:#17365d;background:#dceefb}
-#app{position:fixed;inset:0}canvas{display:block}
+#app{position:fixed;inset:0}canvas{display:block;touch-action:none}body{touch-action:none;overscroll-behavior:none}
 .pill{background:rgba(255,255,255,.94);border-radius:999px;box-shadow:0 3px 10px rgba(70,120,170,.18);padding:9px 18px;font-weight:800;letter-spacing:.08em}
 #topbar{position:absolute;top:calc(12px + env(safe-area-inset-top));left:12px;right:12px;display:flex;justify-content:space-between;align-items:flex-start;pointer-events:none;z-index:5}
 #topbar button{pointer-events:auto}
@@ -56,6 +56,7 @@ textarea{width:100%;height:220px;border:2px solid #d7e9f5;border-radius:14px;pad
   <button class="bigbtn" id="finishRollBtn"></button>
 </div>
 <div id="joy"><div id="joyKnob"></div></div>
+<div class="pill" style="position:absolute;right:10px;bottom:calc(8px + env(safe-area-inset-bottom));z-index:4;font-size:11px;padding:4px 10px;opacity:.75">堆雪人 v14</div>
 <div id="decorUI">
   <div id="decorTools">
     <div class="toolrow"><button class="roundbtn" id="undoBtn">↩</button><button class="roundbtn" id="redoBtn">↪</button><button class="roundbtn" id="delBtn">🗑</button><button class="roundbtn" id="camBtn">📷</button></div>
@@ -3964,10 +3965,9 @@ function updateRoll(dt){
  if(keys.w||keys.arrowup)input.z-=1;if(keys.s||keys.arrowdown)input.z+=1;
  if(keys.a||keys.arrowleft)input.x-=1;if(keys.d||keys.arrowright)input.x+=1;
  if(dragVec)input.add(dragVec);
- if(input.lengthSq()>0){input.normalize();
-  // camera-relative-ish: screen up = -z in world for portrait follow cam
-  moveDir.lerp(input,Math.min(1,dt*7)).normalize();
-  const speed=Math.max(1.15,3.4-ballR*.55),prev=ball.position.clone();
+ if(input.lengthSq()>0){const mag=Math.min(1,input.length());input.normalize();
+  moveDir.lerp(input,Math.min(1,dt*16)).normalize();
+  const speed=Math.max(1.15,3.4-ballR*.55)*(.35+.65*mag),prev=ball.position.clone();
   ball.position.addScaledVector(moveDir,speed*dt);
   ball.position.x=THREE.MathUtils.clamp(ball.position.x,-42,42);
   ball.position.z=THREE.MathUtils.clamp(ball.position.z,-42,42);
@@ -4097,12 +4097,26 @@ function renderCards(){renderTabs();$("cards").innerHTML="";
 /* drag placed parts on snowman surface */
 const ray=new THREE.Raycaster(),ptr=new THREE.Vector2();let draggingPart=null;
 function setPtr(e){ptr.x=(e.clientX/innerWidth)*2-1;ptr.y=-(e.clientY/innerHeight)*2+1;ray.setFromCamera(ptr,camera)}
+let joyPointer=null;const JOY_R=52,JOY_DEAD=7;
 renderer.domElement.addEventListener("pointerdown",e=>{
  if(phase==="decor"){setPtr(e);const hits=ray.intersectObjects(placed.map(p=>p.obj),true);
   if(hits.length){const root=hits[0].object.userData.partRoot;
    selected=placed.find(p=>p.obj===root);draggingPart=selected;pushUndo();updateUndoBtns();return}}
- if(phase==="roll"){dragStart={x:e.clientX,y:e.clientY};showJoy(e)}});
+ if(phase==="roll"&&joyPointer===null){joyPointer=e.pointerId;
+  try{renderer.domElement.setPointerCapture(e.pointerId)}catch(err){}
+  dragStart={x:e.clientX,y:e.clientY};showJoy(e)}});
 let dragStart=null;
+function joyVector(e){let dx=e.clientX-dragStart.x,dy=e.clientY-dragStart.y;
+ const len=Math.hypot(dx,dy);
+ if(len>JOY_R){dragStart.x+=dx/len*(len-JOY_R);dragStart.y+=dy/len*(len-JOY_R);
+  dx=e.clientX-dragStart.x;dy=e.clientY-dragStart.y;
+  const j=$("joy");j.style.left=(dragStart.x-55)+"px";j.style.top=(dragStart.y-55)+"px"}
+ const knob=$("joyKnob");
+ knob.style.left=(33+THREE.MathUtils.clamp(dx,-38,38))+"px";
+ knob.style.top=(33+THREE.MathUtils.clamp(dy,-38,38))+"px";
+ if(len<JOY_DEAD)return null;
+ const mag=Math.min(1,(len-JOY_DEAD)/(JOY_R-JOY_DEAD));
+ return new THREE.Vector3(dx/len*mag,0,dy/len*mag)}
 addEventListener("pointermove",e=>{
  if(draggingPart&&phase==="decor"){setPtr(e);
   // intersect head/body spheres analytically, take nearest front point
@@ -4112,11 +4126,9 @@ addEventListener("pointermove",e=>{
   if(best){draggingPart.obj.position.copy(best);
    const c=(draggingPart.def.anchor==="head"&&head?head:body).position;
    draggingPart.obj.lookAt(best.clone().multiplyScalar(2).sub(c))}return}
- if(dragStart&&phase==="roll"){const dx=e.clientX-dragStart.x,dy=e.clientY-dragStart.y;
-  if(Math.hypot(dx,dy)>8)dragVec=new THREE.Vector3(dx,0,dy).normalize();
-  const knob=$("joyKnob");knob.style.left=(33+THREE.MathUtils.clamp(dx,-36,36))+"px";
-  knob.style.top=(33+THREE.MathUtils.clamp(dy,-36,36))+"px"}});
-addEventListener("pointerup",()=>{dragStart=null;dragVec=null;draggingPart=null;$("joy").style.display="none"});
+ if(dragStart&&phase==="roll"&&e.pointerId===joyPointer)dragVec=joyVector(e)});
+addEventListener("pointerup",e=>{if(e.pointerId===joyPointer){joyPointer=null;dragStart=null;dragVec=null;$("joy").style.display="none"}draggingPart=null});
+addEventListener("pointercancel",e=>{if(e.pointerId===joyPointer){joyPointer=null;dragStart=null;dragVec=null;$("joy").style.display="none"}});
 function showJoy(e){const j=$("joy");j.style.display="block";j.style.left=(e.clientX-55)+"px";j.style.top=(e.clientY-55)+"px";
  $("joyKnob").style.left="33px";$("joyKnob").style.top="33px"}
 addEventListener("keydown",e=>keys[e.key.toLowerCase()]=true);
@@ -4190,7 +4202,7 @@ $("copyManifestBtn").onclick=async()=>{try{await navigator.clipboard.writeText($
 $("applyManifestBtn").onclick=()=>{try{const v=JSON.parse($("manifestBox").value);
   localStorage.setItem("snowmanManifest",JSON.stringify(v));location.reload()}catch(e){alert("JSON error")}};
 $("downloadBtn").onclick=()=>{const blob=new Blob(["<!DOCTYPE html>\n"+document.documentElement.outerHTML],{type:"text/html"});
- const a=document.createElement("a");a.download="snowman-builder_v13.html";a.href=URL.createObjectURL(blob);a.click();
+ const a=document.createElement("a");a.download="snowman-builder_v14.html";a.href=URL.createObjectURL(blob);a.click();
  setTimeout(()=>URL.revokeObjectURL(a.href),4000)};
 /* ===== decor orbit camera: drag rotate, wheel/pinch zoom ===== */
 let camYaw=0,camPitch=.3,camDist=8,camFocus=new THREE.Vector3();
@@ -4279,7 +4291,7 @@ function updatePhotoMascot(dt,t){if(!photoMascot)return;
   const fwd=new THREE.Vector3(-Math.sin(camYaw),0,-Math.cos(camYaw));
   const right=new THREE.Vector3(Math.cos(camYaw),0,-Math.sin(camYaw));
   const mv=fwd.multiplyScalar(-input.z).add(right.multiplyScalar(input.x)).normalize();
-  photoMascot.position.addScaledVector(mv,dt*2.6);
+  photoMascot.position.addScaledVector(mv,dt*2.6*Math.min(1,Math.max(.35,input.length())));
   photoMascot.position.x=THREE.MathUtils.clamp(photoMascot.position.x,-40,40);
   photoMascot.position.z=THREE.MathUtils.clamp(photoMascot.position.z,-40,40);
   photoMascot.rotation.y=Math.atan2(mv.x,mv.z);walking=true;photoAction=null}
@@ -4315,11 +4327,11 @@ function updatePhotoMascot(dt,t){if(!photoMascot)return;
  photoMascot.position.y=y;photoMascot.scale.set(1,squash,1)}
 let photoDragVec=null,photoDragStart=null;
 renderer.domElement.addEventListener("pointerdown",e=>{
- if(phase==="photo"&&dragMode==="walk")photoDragStart={x:e.clientX,y:e.clientY}});
-addEventListener("pointermove",e=>{if(!photoDragStart)return;
- const dx=e.clientX-photoDragStart.x,dy=e.clientY-photoDragStart.y;
- if(Math.hypot(dx,dy)>9)photoDragVec=new THREE.Vector3(dx,0,dy).normalize()});
-addEventListener("pointerup",()=>{photoDragStart=null;photoDragVec=null});
+ if(phase==="photo"&&dragMode==="walk"&&joyPointer===null){joyPointer=e.pointerId;
+  photoDragStart={x:e.clientX,y:e.clientY};dragStart=photoDragStart;showJoy(e)}});
+addEventListener("pointermove",e=>{if(!photoDragStart||e.pointerId!==joyPointer)return;
+ photoDragVec=joyVector(e)});
+addEventListener("pointerup",e=>{if(e.pointerId===joyPointer){photoDragStart=null;photoDragVec=null}});
 /* ===== camera for decor/result + main loop ===== */
 const clock=new THREE.Clock();
 function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDelta(),.05);
