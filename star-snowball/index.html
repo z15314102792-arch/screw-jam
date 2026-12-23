@@ -1,9 +1,9 @@
 <!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<title>滚雪球收集星星</title><style>
+<title>滚雪球收集星星 v2</title><style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}html,body{margin:0;height:100%;overflow:hidden;
 font-family:"PingFang SC","Microsoft YaHei",system-ui,sans-serif;color:#17365d;background:#a9d2f0}
-#app{position:fixed;inset:0}canvas{display:block}
+#app{position:fixed;inset:0}canvas{display:block;touch-action:none}body{touch-action:none;overscroll-behavior:none}
 .pill{background:rgba(255,255,255,.94);border-radius:999px;box-shadow:0 3px 10px rgba(70,120,170,.2);
 padding:9px 18px;font-weight:900;letter-spacing:.06em}
 #hud{position:absolute;top:calc(12px + env(safe-area-inset-top));left:12px;right:12px;display:flex;
@@ -35,6 +35,7 @@ h1{margin:4px 0 8px;font-size:30px}.sub{color:#5b7d99;line-height:1.7;font-weigh
 <div id="msg" class="pill">滚起雪球，收集星星！</div>
 <div id="hint" class="pill">拖动 / WASD 移动 · 撞树减速 · 金星 +1 · 彩虹星 +3</div>
 <div id="joy"><div id="knob"></div></div>
+<div class="pill" style="position:absolute;right:10px;bottom:calc(8px + env(safe-area-inset-bottom));z-index:4;font-size:11px;padding:4px 10px;opacity:.75">收集星星 v2</div>
 <div class="modal" id="startModal" style="display:flex"><div class="sheet">
 <div style="font-size:54px">⛄⭐</div><h1>滚雪球收集星星</h1>
 <p class="sub">拖动屏幕或用 WASD / 方向键滚动雪球<br>在倒计时结束前收集足够星星过关<br>雪球会越滚越大，撞到树和岩石会减速掉星<br>金星 +1 分，彩虹星 +3 分</p>
@@ -192,16 +193,24 @@ $("pauseBtn").onclick=()=>{if(state==="play"){state="pause";$("pauseBtn").textCo
 addEventListener("keydown",e=>{keys[e.key.toLowerCase()]=true;
  if(e.key===" "){e.preventDefault();$("pauseBtn").click()}});
 addEventListener("keyup",e=>keys[e.key.toLowerCase()]=false);
-renderer.domElement.addEventListener("pointerdown",e=>{if(state!=="play")return;
+let joyPointer=null;const JOY_R=54,JOY_DEAD=7;
+renderer.domElement.addEventListener("pointerdown",e=>{if(state!=="play"||joyPointer!==null)return;
+ joyPointer=e.pointerId;try{renderer.domElement.setPointerCapture(e.pointerId)}catch(err){}
  dragStart={x:e.clientX,y:e.clientY};const j=$("joy");j.style.display="block";
  j.style.left=(e.clientX-58)+"px";j.style.top=(e.clientY-58)+"px";
  $("knob").style.left="35px";$("knob").style.top="35px"});
-addEventListener("pointermove",e=>{if(!dragStart)return;
- const dx=e.clientX-dragStart.x,dy=e.clientY-dragStart.y;
- if(Math.hypot(dx,dy)>9)dragVec=new THREE.Vector3(dx,0,dy).normalize();
- $("knob").style.left=(35+THREE.MathUtils.clamp(dx,-38,38))+"px";
- $("knob").style.top=(35+THREE.MathUtils.clamp(dy,-38,38))+"px"});
-addEventListener("pointerup",()=>{dragStart=null;dragVec=null;$("joy").style.display="none"});
+addEventListener("pointermove",e=>{if(!dragStart||e.pointerId!==joyPointer)return;
+ let dx=e.clientX-dragStart.x,dy=e.clientY-dragStart.y;const len=Math.hypot(dx,dy);
+ if(len>JOY_R){dragStart.x+=dx/len*(len-JOY_R);dragStart.y+=dy/len*(len-JOY_R);
+  dx=e.clientX-dragStart.x;dy=e.clientY-dragStart.y;
+  const j=$("joy");j.style.left=(dragStart.x-58)+"px";j.style.top=(dragStart.y-58)+"px"}
+ $("knob").style.left=(35+THREE.MathUtils.clamp(dx,-40,40))+"px";
+ $("knob").style.top=(35+THREE.MathUtils.clamp(dy,-40,40))+"px";
+ if(len<JOY_DEAD){dragVec=null;return}
+ const mag=Math.min(1,(len-JOY_DEAD)/(JOY_R-JOY_DEAD));
+ dragVec=new THREE.Vector3(dx/len*mag,0,dy/len*mag)});
+const endJoy=e=>{if(e.pointerId===joyPointer){joyPointer=null;dragStart=null;dragVec=null;$("joy").style.display="none"}};
+addEventListener("pointerup",endJoy);addEventListener("pointercancel",endJoy);
 /* main update */
 const clock=new THREE.Clock();
 function update(dt,t){
@@ -220,9 +229,10 @@ function update(dt,t){
  if(keys.w||keys.arrowup)input.z-=1;if(keys.s||keys.arrowdown)input.z+=1;
  if(keys.a||keys.arrowleft)input.x-=1;if(keys.d||keys.arrowright)input.x+=1;
  if(dragVec)input.add(dragVec);
- if(input.lengthSq()>0){input.normalize();moveDir.lerp(input,Math.min(1,dt*7)).normalize();
-  const speed=Math.max(2.2,6.2-ballR*.8);
-  vel.lerp(moveDir.clone().multiplyScalar(speed),Math.min(1,dt*4))}
+ if(input.lengthSq()>0){const mag=Math.min(1,input.length());input.normalize();
+  moveDir.lerp(input,Math.min(1,dt*16)).normalize();
+  const speed=Math.max(2.2,6.2-ballR*.8)*(.3+.7*mag);
+  vel.lerp(moveDir.clone().multiplyScalar(speed),Math.min(1,dt*9))}
  else vel.multiplyScalar(Math.max(0,1-dt*2.2));
  const prev=ball.position.clone();
  ball.position.addScaledVector(vel,dt);
